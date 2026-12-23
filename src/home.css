@@ -1,0 +1,540 @@
+.af-home {
+  --af-black: #08090b;
+  --af-gunmetal: #1b1f25;
+  --af-steel: #aeb3ba;
+  --af-ivory: #f6f0e4;
+  --af-red: #f5382c;
+  --af-gutter: clamp(1.25rem, 4vw, 5rem);
+  /* Horizontal position of the fighter inside the scene, 0 to 1. Phones use it to centre the fighter. */
+  --af-focus: 0.65;
+  --af-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100svh;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 65% 45%, var(--af-gunmetal), var(--af-black) 68%);
+  color: var(--af-ivory);
+  font-family: Barlow, sans-serif;
+  font-size: 1rem;
+  line-height: 1.3;
+  -webkit-font-smoothing: antialiased;
+}
+
+.af-home *,
+.af-home *::before,
+.af-home *::after {
+  box-sizing: border-box;
+}
+
+.af-home :where(h1, h2, p) {
+  margin: 0;
+}
+
+.af-home :where(button) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.af-home button:focus-visible {
+  outline: 3px solid var(--af-ivory);
+  outline-offset: 4px;
+}
+
+/* Scene */
+
+.af-home .af-scene {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+}
+
+.af-home .af-shade {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      90deg,
+      rgb(8 9 11 / 0.96) 0%,
+      rgb(8 9 11 / 0.82) 22%,
+      rgb(8 9 11 / 0.3) 42%,
+      transparent 54%
+    ),
+    linear-gradient(0deg, rgb(8 9 11 / 0.88) 0%, transparent 27%),
+    linear-gradient(180deg, rgb(8 9 11 / 0.8) 0%, transparent 18%);
+}
+
+/* Top bar. Empty areas let the pointer reach the scene. */
+
+.af-home .af-top,
+.af-home .af-main {
+  pointer-events: none;
+}
+
+.af-home :is(.af-nav, .af-tools, .af-menu, .af-fighter) {
+  pointer-events: auto;
+}
+
+.af-home .af-top {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 1.5rem;
+  padding: clamp(1rem, 3vh, 2rem) var(--af-gutter) 0;
+}
+
+.af-home .af-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  font: italic 900 clamp(1.7rem, 2.3vw, 2.3rem) / 1 var(--af-display);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.af-home .af-monogram {
+  flex: none;
+  height: 1.2em;
+  width: auto;
+  color: var(--af-red);
+}
+
+.af-home .af-nav {
+  display: flex;
+  gap: clamp(1.5rem, 3vw, 3.25rem);
+}
+
+.af-home .af-nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--af-steel);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: color 0.15s;
+}
+
+.af-home .af-nav-item::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0.2rem;
+  height: 3px;
+  background: var(--af-red);
+  transform: skewX(-30deg) scaleX(0);
+  transform-origin: left;
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.af-home .af-nav-item[aria-current],
+.af-home .af-nav-item:hover {
+  color: var(--af-ivory);
+}
+
+.af-home .af-nav-item[aria-current]::after {
+  transform: skewX(-30deg);
+}
+
+.af-home .af-tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-right: -0.6rem;
+}
+
+.af-home .af-icon {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  transition: color 0.15s;
+}
+
+.af-home .af-icon svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.af-home .af-icon:hover {
+  color: var(--af-red);
+}
+
+/* Main menu */
+
+.af-home .af-main {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 2rem;
+  padding: 1.5rem var(--af-gutter) clamp(1.5rem, 5.5vh, 3.5rem);
+}
+
+.af-home .af-menu {
+  --af-size: clamp(2.1rem, min(4.5vw, 8.4vh), 5rem);
+  flex: none;
+  align-self: center;
+}
+
+.af-home .af-modes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.af-home .af-mode {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  min-height: 2.75rem;
+  padding: 0.09em 0.75em 0.09em 0;
+  font: italic 800 var(--af-size) / 1 var(--af-display);
+  text-transform: uppercase;
+  white-space: nowrap;
+  animation: af-enter 0.45s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.af-home .af-mode:nth-child(2) {
+  animation-delay: 0.05s;
+}
+
+.af-home .af-mode:nth-child(3) {
+  animation-delay: 0.1s;
+}
+
+.af-home .af-mode:nth-child(4) {
+  animation-delay: 0.15s;
+}
+
+.af-home .af-mode:first-child {
+  margin-bottom: 0.1em;
+  padding-block: 0.02em 0.06em;
+  font-size: calc(var(--af-size) * 1.75);
+  font-weight: 900;
+}
+
+/* The band runs in from the screen edge; the loose slash follows its cut. */
+.af-home .af-mode::before,
+.af-home .af-mode::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  bottom: 0;
+  background: var(--af-red);
+  transition:
+    transform 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.1s;
+}
+
+.af-home .af-mode::before {
+  left: calc(var(--af-gutter) * -1);
+  right: 0;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 0.3em) 100%, 0 100%);
+  transform: translateX(-100%);
+}
+
+.af-home .af-mode::after {
+  left: calc(100% - 0.2em);
+  width: 0.42em;
+  clip-path: polygon(0.3em 0, 100% 0, 0.12em 100%, 0 100%);
+  opacity: 0;
+  transform: translateX(-1em);
+}
+
+.af-home .af-mode[data-selected]::before,
+.af-home .af-mode[data-selected]::after {
+  opacity: 1;
+  transform: none;
+}
+
+.af-home .af-mode:focus-visible {
+  outline-offset: -6px;
+}
+
+.af-home .af-mode-arrow {
+  width: 0.72em;
+  height: 0.72em;
+  stroke-width: 3;
+  opacity: 0;
+  transform: translateX(-0.3em);
+  transition:
+    transform 0.24s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.12s;
+}
+
+.af-home .af-mode[data-selected] .af-mode-arrow {
+  opacity: 1;
+  transform: none;
+}
+
+.af-home .af-mode:active .af-mode-arrow {
+  transform: translateX(0.12em);
+}
+
+.af-home .af-setup {
+  display: flex;
+  gap: 2rem;
+  margin-top: clamp(0.75rem, 3vh, 2rem);
+}
+
+.af-home .af-setup button {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 2.75rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: color 0.15s;
+}
+
+.af-home .af-setup svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--af-red);
+  stroke-width: 2.5;
+}
+
+.af-home .af-setup button:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--af-red);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.35em;
+}
+
+/* Fighter selector */
+
+.af-home .af-fighter {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  width: clamp(19rem, 26vw, 24rem);
+  margin-right: -0.75rem;
+}
+
+.af-home .af-cycle {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 4rem;
+  transition:
+    color 0.15s,
+    transform 0.15s;
+}
+
+.af-home .af-cycle svg {
+  width: 2.5rem;
+  height: 2.5rem;
+  stroke-width: 2.5;
+}
+
+.af-home .af-cycle:hover {
+  color: var(--af-red);
+}
+
+.af-home .af-cycle:first-child:active {
+  transform: translateX(-4px);
+}
+
+.af-home .af-cycle:last-child:active {
+  transform: translateX(4px);
+}
+
+.af-home .af-fighter-id {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+
+.af-home .af-fighter-id h2 {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  padding-inline: 0.1em;
+  font: italic 900 clamp(2rem, 3.4vw, 3.5rem) / 0.95 var(--af-display);
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+/* A stripe in the agent's own paint colour. */
+.af-home .af-fighter-id h2::after {
+  content: '';
+  display: block;
+  width: 3.5rem;
+  height: 5px;
+  margin: 0.55rem auto 0;
+  background: var(--af-agent, var(--af-red));
+  transform: skewX(-30deg);
+}
+
+.af-home .af-fighter-id p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem 0.75rem;
+  margin-top: 0.7rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.af-home .af-level {
+  padding: 0.1rem 0.8rem;
+  background: var(--af-ivory);
+  color: var(--af-black);
+  clip-path: polygon(0.45rem 0, 100% 0, calc(100% - 0.45rem) 100%, 0 100%);
+}
+
+.af-home .af-record {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.af-home .af-record i {
+  margin-inline: 0.1em 0.2em;
+  color: var(--af-red);
+  font-weight: 600;
+}
+
+@keyframes af-enter {
+  from {
+    opacity: 0;
+    transform: translateX(-3rem);
+  }
+}
+
+/* Phones and portrait tablets: fighter above, controls within thumb reach. */
+@media (max-width: 760px), (max-width: 1024px) and (orientation: portrait) {
+  .af-home .af-scene {
+    inset: 0 auto auto calc(50% - var(--af-focus) * 50% / (1 - var(--af-focus)));
+    width: calc(50% / (1 - var(--af-focus)));
+    height: 66%;
+  }
+
+  .af-home .af-shade {
+    background:
+      linear-gradient(0deg, var(--af-black) 34%, rgb(8 9 11 / 0.8) 46%, transparent 62%),
+      linear-gradient(180deg, rgb(8 9 11 / 0.88) 0%, transparent 20%);
+  }
+
+  .af-home .af-top {
+    grid-template-columns: 1fr auto;
+    gap: 0.25rem 1rem;
+    padding-top: max(0.75rem, env(safe-area-inset-top));
+  }
+
+  .af-home .af-nav {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    gap: 1.75rem;
+  }
+
+  .af-home .af-main {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-end;
+    gap: 1rem;
+    /* Keeps the fighter clear of the controls on short phones; the page scrolls instead. */
+    padding-top: 13rem;
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+
+  .af-home .af-fighter {
+    order: -1;
+    width: auto;
+    max-width: 30rem;
+    margin-inline: -0.75rem;
+  }
+
+  .af-home .af-fighter-id h2 {
+    font-size: clamp(2rem, 9vw, 3.5rem);
+  }
+
+  .af-home .af-fighter-id h2::after {
+    margin-top: 0.35rem;
+  }
+
+  .af-home .af-fighter-id p {
+    margin-top: 0.5rem;
+    font-size: 1rem;
+  }
+
+  .af-home .af-menu {
+    --af-size: clamp(2rem, 9.5vw, 4rem);
+    align-self: stretch;
+  }
+
+  .af-home .af-setup {
+    margin-top: 0.5rem;
+  }
+}
+
+@media (min-width: 761px) and (max-width: 1024px) and (orientation: portrait) {
+  .af-home .af-fighter {
+    align-self: center;
+    width: 30rem;
+  }
+}
+
+/* Phones held sideways */
+@media (min-width: 640px) and (max-height: 500px) and (orientation: landscape) {
+  .af-home .af-top {
+    padding-top: 0.5rem;
+  }
+
+  .af-home .af-main {
+    padding-block: 0.25rem 0.5rem;
+  }
+
+  .af-home .af-menu {
+    --af-size: 1.9rem;
+  }
+
+  .af-home .af-setup {
+    margin-top: 0;
+  }
+
+  .af-home .af-fighter-id h2 {
+    font-size: 1.9rem;
+  }
+}
+
+@media (max-width: 359px) {
+  .af-home .af-brand {
+    gap: 0.5rem;
+    font-size: 1.4rem;
+  }
+
+  .af-home .af-tools {
+    gap: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .af-home *,
+  .af-home *::before,
+  .af-home *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
