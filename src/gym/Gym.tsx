@@ -22,7 +22,15 @@ import {
 } from 'lucide-react'
 import '@fontsource/barlow-condensed/700.css'
 import { models } from '../ai'
-import { attributes, createFight, interpret, step, type Tactic } from '../game'
+import {
+  attributes,
+  createFight,
+  interpret,
+  step,
+  personalities,
+  type Personality,
+  type Tactic,
+} from '../game'
 import { newAgent, palette, styles, type Agent } from './agent'
 import './gym.css'
 
@@ -51,7 +59,6 @@ const specialties: Record<string, string> = {
   Recuperación: 'Si tengo poca energía, defiende',
   Persecución: 'Perseguir al más débil',
 }
-const personalities = ['Calculador', 'Provocador', 'Sereno', 'Explosivo', 'Honorable']
 const chassis = ['Vértice', 'Spectra', 'Atlas', 'Kairo']
 const milestones: [number, string][] = [
   [1, 'Técnica inicial'],
@@ -71,6 +78,8 @@ export function tacticOf(a: Agent): Tactic {
   let tactic = interpret(a.identity)
   if (a.level >= SPECIALTY_LEVEL && a.specialty)
     tactic = interpret(specialties[a.specialty] ?? a.specialty, tactic)
+  if (a.level >= 30 && a.secondary && a.secondary !== a.specialty)
+    tactic = interpret(specialties[a.secondary] ?? '', tactic)
   return a.memory.reduce((t, m) => interpret(m, t), tactic)
 }
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
@@ -246,6 +255,7 @@ function Editor({ page, agent, roster, select, save, preview, go }: GymProps) {
     model: draft.model,
     personality: draft.personality,
     specialty: draft.specialty.trim(),
+    secondary: draft.secondary !== draft.specialty ? draft.secondary : undefined,
     memory: draft.memory.map((m) => m.trim()).filter(Boolean),
   }
   const dirty = !same(edited, source)
@@ -431,12 +441,15 @@ function Profile({ draft, change, providers }: PartProps & { providers: () => vo
       )}
       <label>
         Personalidad
-        <select value={draft.personality} onChange={(e) => change({ personality: e.target.value })}>
+        <select
+          value={draft.personality}
+          onChange={(e) => change({ personality: e.target.value as Personality })}
+        >
           {tones.map((p) => (
             <option key={p}>{p}</option>
           ))}
         </select>
-        <small>Define su carácter. No cambia sus atributos.</small>
+        <small>Define sus comentarios públicos al inicio del asalto.</small>
       </label>
       <label>
         Modelo de IA
@@ -664,6 +677,23 @@ function Progress({ agent, draft, change }: PartProps & { agent: Agent }) {
               </label>
             )}
             {!custom && draft.specialty && <p className="muted">{specialties[draft.specialty]}.</p>}
+            {agent.level >= 30 && (
+              <label>
+                Segunda especialización
+                <select
+                  value={draft.secondary === draft.specialty ? '' : (draft.secondary ?? '')}
+                  onChange={(e) => change({ secondary: e.target.value || undefined })}
+                >
+                  <option value="">Sin elegir</option>
+                  {Object.keys(specialties)
+                    .filter((s) => s !== draft.specialty)
+                    .map((s) => (
+                      <option key={s}>{s}</option>
+                    ))}
+                </select>
+                <small>Elige una rama distinta para combinar sus efectos.</small>
+              </label>
+            )}
           </>
         ) : (
           <p className="gym-locked">

@@ -92,7 +92,7 @@ it('keeps spectator slots separate, delays the fight four seconds and rejects co
   advance(750)
   expect(viewer.state.fight?.fighters.every((f) => f.tactic.focus === 'mixed')).toBe(true)
   expect(viewer.state.fight?.tick).toBeLessThan(30)
-  expect(viewer.send({ kind: 'coach', tactic: profile.tactic })).toBe(false)
+  expect(viewer.send({ kind: 'coach', phase: 'fight', round: 1, tactic: profile.tactic })).toBe(false)
 })
 
 it('rejects non-host start, duplicate admission, forged outcomes, stale matches and replayed commands', () => {
@@ -107,9 +107,18 @@ it('rejects non-host start, duplicate admission, forged outcomes, stale matches 
   advance(60000)
   expect(host.state.phase).toBe('fight')
   advance(4000)
-  expect(guest.send({ kind: 'coach', tactic: profile.tactic }, 10, 'old')).toBe(false)
-  expect(guest.send({ kind: 'coach', tactic: profile.tactic, id: host.state.you }, 11)).toBe(false)
-  expect(guest.send({ kind: 'coach', tactic: profile.tactic }, 12)).toBe(true)
+  expect(
+    guest.send({ kind: 'coach', phase: 'fight', round: 1, tactic: profile.tactic }, 10, 'old'),
+  ).toBe(false)
+  expect(
+    guest.send(
+      { kind: 'coach', phase: 'fight', round: 1, tactic: profile.tactic, id: host.state.you },
+      11,
+    ),
+  ).toBe(false)
+  expect(guest.send({ kind: 'coach', phase: 'break', round: 1, tactic: profile.tactic }, 12)).toBe(false)
+  expect(guest.send({ kind: 'coach', phase: 'fight', round: 2, tactic: profile.tactic }, 13)).toBe(false)
+  expect(guest.send({ kind: 'coach', phase: 'fight', round: 1, tactic: profile.tactic }, 14)).toBe(true)
   expect(guest.state.fight?.fighters.map((f) => f.orders)).toEqual([3, 2])
   expect(guest.state.fight?.winner).toBeNull()
 })
@@ -174,15 +183,37 @@ it('normalizes tournament entrants, freezes registration and advances one pairin
   }
 })
 
+it('withholds the private checkpoint when a player has not opted into peer handoff', () => {
+  const { host, client, advance } = setup({ mode: '1v1' }, 'peer')
+  const guest = client()
+  guest.send({
+    kind: 'join',
+    role: 'player',
+    profile: { ...profile, allowHandoff: true },
+    code: host.state.code,
+  })
+  host.send({ kind: 'start' })
+  advance(60000)
+  expect(guest.frame.kind).toBe('state')
+  expect('backup' in guest.frame && guest.frame.backup).toBeFalsy()
+  expect(guest.state.fight?.fighters[0]?.tactic.focus).toBe('mixed')
+})
+it('refuses to reuse a public code as a private invitation', () => {
+  const { host, authority } = setup()
+  expect(host.send({ kind: 'configure', options: { mode: '1v1', private: true } })).toBe(false)
+  expect(authority.list()[0]?.code).toBe(host.state.code)
+})
+
 it('restores a peer fight on its designated successor without sharing active reconnect tokens', () => {
   const first = new Authority('peer', 'ABCDEFGH')
+  const trusted = { ...profile, allowHandoff: true }
   const packets: Frame[] = []
   const a = first.connect(() => {}),
     b = first.connect((frame) => packets.push(structuredClone(frame)))
   const send = (cmd: unknown, seq: number, match = '') =>
     JSON.stringify({ v: 1, seq, match, command: cmd })
-  first.receive(a, send({ kind: 'create', profile, options: { mode: '1v1' } }, 1), 100000)
-  first.receive(b, send({ kind: 'join', role: 'player', profile, code: 'ABCDEFGH' }, 1), 100000)
+  first.receive(a, send({ kind: 'create', profile: trusted, options: { mode: '1v1' } }, 1), 100000)
+  first.receive(b, send({ kind: 'join', role: 'player', profile: trusted, code: 'ABCDEFGH' }, 1), 100000)
   first.receive(a, send({ kind: 'start' }, 2, 'ABCDEFGH'), 100000)
   first.tick(160000)
   first.tick(160250)
@@ -260,7 +291,12 @@ it('holds a late team recruit until the following round and denies non-host rule
 })
 
 function gymRoster() {
-  const agent = () => ({ ...profile, id: crypto.randomUUID(), level: MAX_LEVEL, ability: 'Furia roja' })
+  const agent = () => ({
+    ...profile,
+    id: crypto.randomUUID(),
+    level: MAX_LEVEL,
+    ability: 'Furia roja' as const,
+  })
   return { profile: agent(), squad: [agent(), agent(), agent()] }
 }
 
@@ -287,7 +323,9 @@ it('keeps a full gym together across reconnect, one team order and primary-only 
   expect(resumed.state.members.filter((m) => m.ownerId === resumed.state.you)).toEqual(own)
   resumed.send({ kind: 'start' })
   const order = interpret('contraataque')
-  resumed.send({ kind: 'ready', tactic: order })
+  const tactics = [order, interpret('patadas'), interpret('defiende'), interpret('llave')]
+  expect(resumed.send({ kind: 'ready', tactics: [order] })).toBe(false)
+  resumed.send({ kind: 'ready', tactics })
   expect(opponent.state.members.filter((m) => m.ready).map((m) => m.id)).toEqual(own.map((m) => m.id))
   opponent.send({ kind: 'ready' })
   expect(validPeerFrame(JSON.parse(JSON.stringify(opponent.frame)))).toBe(true)
@@ -296,14 +334,14 @@ it('keeps a full gym together across reconnect, one team order and primary-only 
       .slice(0, 4)
       .every((f) => f.level === MAX_LEVEL && f.skill === 'Furia roja'),
   ).toBe(true)
-  expect(resumed.state.fight?.fighters.slice(0, 4).map((f) => f.tactic)).toEqual(own.map(() => order))
+  expect(resumed.state.fight?.fighters.slice(0, 4).map((f) => f.tactic)).toEqual(tactics)
   expect(opponent.state.fight?.fighters.slice(4).every((f) => f.tactic.focus === 'kick')).toBe(true)
   const forged = structuredClone(resumed.frame)
   if (forged.kind !== 'state') throw new Error('Missing fight')
   forged.state.members[1]!.slot = 0
   expect(validPeerFrame(forged)).toBe(false)
   advance(3500)
-  expect(resumed.send({ kind: 'coach', tactic: profile.tactic })).toBe(true)
+  expect(resumed.send({ kind: 'coach', phase: 'fight', round: 1, tactic: profile.tactic })).toBe(true)
   expect(resumed.state.fight?.fighters.map((f) => f.orders)).toEqual([2, 3, 3, 3, 3, 3, 3, 3])
 })
 
@@ -329,4 +367,54 @@ it('rejects partial, duplicate and forged gym entries before creating a room', (
   b.send({ ...quick, squad: squad.slice(0, 2) })
   expect(a.state.players).toBe(6)
   expect(b.state.code).toBe(a.state.code)
+})
+
+it('does not disclose any other gym member when the owner declines a roster request', async () => {
+  const { Network } = await import('../src/net/network')
+  const { profile: primary, squad } = gymRoster()
+  const sent: string[] = []
+  let received!: () => void
+  const done = new Promise<void>((resolve) => {
+    received = resolve
+  })
+  class Socket {
+    static OPEN = 1
+    readyState = 1
+    onopen?: () => void
+    onmessage?: (e: { data: string }) => void
+    constructor() {
+      queueMicrotask(() => this.onopen?.())
+    }
+    send(data: string) {
+      sent.push(data)
+      if (sent.length === 1)
+        queueMicrotask(() => {
+          this.onmessage?.({
+            data: JSON.stringify({ v: 1, seq: 1, match: '', kind: 'roster', size: 4 }),
+          })
+          received()
+        })
+    }
+    close() {
+      this.readyState = 3
+    }
+  }
+  vi.stubGlobal('location', { protocol: 'https:', host: 'arena.test' })
+  vi.stubGlobal('window', { confirm: () => false })
+  vi.stubGlobal('WebSocket', Socket)
+  const client = new Network(
+    'server',
+    () => {},
+    () => {},
+    squad,
+  )
+  try {
+    client.join('ABCDEFGH', primary)
+    await done
+    expect(sent.map((raw) => JSON.parse(raw).command).filter((c) => c.squad)).toEqual([])
+    expect(sent.join()).not.toContain(primary.id)
+  } finally {
+    client.leave()
+    vi.unstubAllGlobals()
+  }
 })

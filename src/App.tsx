@@ -168,6 +168,7 @@ export function App() {
           name: a.name,
           id: a.id,
           variant: a.variant,
+          level: a.level,
           color: a.color,
           x: 0,
           z: 0,
@@ -185,8 +186,10 @@ export function App() {
     variant: a.variant,
     color: a.color,
     level: a.level,
+    personality: a.personality,
     ability: abilityFromPrompt(a.identity),
     specialty: specialtyFor(a.specialty, a.level),
+    secondary: a.level >= 30 ? specialtyFor(a.secondary, a.level) : undefined,
     tactic: strategy(a),
   })
   const common = { agent, save, reload, notify, exit }
@@ -212,7 +215,13 @@ export function App() {
           <Online
             profile={profile(agent)}
             squad={squad.map(profile)}
-            resolve={(text) => resolve(agent, text, 'Preparación multijugador', notify)}
+            resolve={(text, size) =>
+              Promise.all(
+                [agent, ...squad]
+                  .slice(0, size)
+                  .map((a) => resolve(a, text, 'Preparación multijugador', notify)),
+              )
+            }
             exit={exit}
             renderFight={(room, client) => (
               <Session

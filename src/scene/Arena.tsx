@@ -18,7 +18,15 @@ export interface ArenaProps {
   reduced?: boolean
 }
 
-export function Arena({ fighters, hero = false, camera = 0, arena = 0, focus = 0, quality = 1, reduced = false }: ArenaProps) {
+export function Arena({
+  fighters,
+  hero = false,
+  camera = 0,
+  arena = 0,
+  focus = 0,
+  quality = 1,
+  reduced = false,
+}: ArenaProps) {
   const container = useRef<HTMLDivElement>(null)
   const engine = useRef<ArenaEngine | null>(null)
   const [failed, setFailed] = useState(false)
@@ -55,11 +63,23 @@ export function Arena({ fighters, hero = false, camera = 0, arena = 0, focus = 0
   const names = fighters.map((f) => f.name).join(', ')
   return (
     <div
-      ref={container}
       role="img"
       aria-label={hero ? names : `Octágono · ${names}`}
       data-webgl={failed ? 'unavailable' : 'ready'}
-      style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', background: '#080a0e' }}
-    >{failed && <p className="box" role="alert">La vista 3D necesita WebGL 2. Activa la aceleración gráfica o usa otro navegador.</p>}</div>
+      style={{
+        position: 'relative',
+        width: '100%',
+        height: '100%',
+        overflow: 'hidden',
+        background: '#080a0e',
+      }}
+    >
+      <div ref={container} style={{ position: 'absolute', inset: 0 }} />
+      {failed && (
+        <p className="box" role="alert">
+          La vista 3D necesita WebGL 2. Activa la aceleración gráfica o usa otro navegador.
+        </p>
+      )}
+    </div>
   )
 }

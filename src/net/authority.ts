@@ -8,6 +8,7 @@ import type { Transport, Listing, Member, Options, Profile, Role, RoomState, Mod
 type Seat = {
   member: Member
   tactic: Tactic
+  habitual: Tactic
   token: string
   fallback: string
   expires: number
@@ -41,8 +42,21 @@ function reject(link: Link, message = 'Acción no permitida') {
   reply(link, { kind: 'error', message })
 }
 function entrant(seat: Seat): Entrant {
-  const { id, name, team, color, level, variant, ability, specialty } = seat.member
-  return { id, name, team, color, level, variant, ability, specialty, tactic: seat.tactic }
+  const { id, name, team, color, level, variant, ability, specialty, secondary, personality } =
+    seat.member
+  return {
+    id,
+    name,
+    team,
+    color,
+    level,
+    variant,
+    ability,
+    specialty,
+    secondary,
+    personality,
+    tactic: seat.tactic,
+  }
 }
 
 const colors = ['#ef3636', '#3485ff', '#ffac32', '#2ed5cb', '#e85abc', '#9d79ff', '#aace33', '#f6e269']
@@ -139,7 +153,8 @@ class Room {
     }
     while (this.history.length > 1 && this.history[1]!.at <= now - 4000) this.history.shift()
     const successor =
-      this.transport === 'peer'
+      this.transport === 'peer' &&
+      this.players.every((s) => s.member.slot !== 0 || s.member.allowHandoff)
         ? this.players.find((s) => s.link && s.member.id !== this.hostId)
         : undefined
     for (const { member, link, token, fallback } of this.seats) {
@@ -225,13 +240,21 @@ class Room {
         color,
         ability: competitive(this.mode) ? 'Puño del Reactor' : appearance.ability,
         specialty: competitive(this.mode) ? undefined : appearance.specialty,
+        secondary: competitive(this.mode) ? undefined : appearance.secondary,
         online: true,
         ready: false,
         wins: 0,
         level: competitive(this.mode) ? 1 : appearance.level,
         waiting: role === 'player' && this.phase !== 'lobby',
       }
-      const seat = { member, tactic, token: '', fallback: crypto.randomUUID(), expires: 0 }
+      const seat = {
+        member,
+        tactic,
+        habitual: tactic,
+        token: '',
+        fallback: crypto.randomUUID(),
+        expires: 0,
+      }
       if (role === 'player' && !this.hostId) this.hostId = member.id
       if (member.waiting && this.phase === 'fight' && this.fight && this.rules.lateJoin !== 'off') {
         addFighter(this.fight, entrant(seat))
@@ -266,7 +289,9 @@ class Room {
     this.phase = 'prep'
     this.deadline = now + 60000
     this.fight = null
-    for (const { member } of players) {
+    for (const seat of players) {
+      const { member } = seat
+      seat.tactic = seat.habitual
       member.ready = false
       member.waiting = this.locked && !this.bracket[0]?.includes(member.id)
     }
@@ -333,6 +358,7 @@ class Room {
         if (this.fight.fighters.some((f) => f.id === member.id)) member.waiting = false
     }
     if (
+      (this.transport === 'peer' && now - this.lastSample >= 2000) ||
       oldHost !== this.hostId ||
       second ||
       before !== this.seats.length ||
@@ -378,6 +404,7 @@ export class Authority {
       return {
         member: { ...member, online: false },
         tactic,
+        habitual: tactic,
         token: fallback,
         fallback: crypto.randomUUID(),
         expires: now + ttl,
@@ -492,20 +519,28 @@ export class Authority {
     if (c.kind === 'leave') return this.disconnect(link, now, true)
     if (match !== (room.fight?.id ?? room.code) || seat.member.role !== 'player') return reject(link)
     if (c.kind === 'ready' && room.phase === 'prep' && !seat.member.waiting && !seat.member.ready) {
-      for (const s of room.players)
-        if (s.member.ownerId === seat.member.id) {
-          if (c.tactic) s.tactic = c.tactic
-          s.member.ready = true
-        }
+      const owned = room.players.filter((s) => s.member.ownerId === seat.member.id)
+      if (c.tactics && c.tactics.length !== owned.length) return reject(link)
+      for (const s of owned) {
+        s.tactic = c.tactics?.[s.member.slot] ?? s.habitual
+        s.member.ready = true
+      }
       if (room.players.every((s) => s.member.ready || s.member.waiting)) room.begin(now)
     } else if (c.kind === 'coach' && room.phase === 'fight' && room.fight && !seat.member.waiting) {
+      if (c.phase !== room.fight.phase || c.round !== room.fight.round)
+        return reject(link, 'La orden ha caducado')
       if (!coach(room.fight, seat.member.id, c.tactic)) return reject(link, 'Orden no disponible')
     } else if (room.hostId !== seat.member.id) return reject(link)
     else if (c.kind === 'start') {
       if (!room.start(now)) return reject(link, 'Faltan participantes o el cruce no está disponible')
     } else if (c.kind === 'back' && room.phase === 'result' && (!room.locked || room.champion))
       room.back()
-    else if (c.kind === 'configure' && room.phase === 'lobby' && c.options.mode === room.mode)
+    else if (
+      c.kind === 'configure' &&
+      room.phase === 'lobby' &&
+      c.options.mode === room.mode &&
+      !!c.options.private === !!room.options.private
+    )
       room.configure(c.options)
     else return reject(link)
     room.publish(now)

@@ -33,7 +33,9 @@ export async function resolve(
   context: string,
   notify: (message: string) => void,
   signal?: AbortSignal,
+  previous?: Tactic,
 ): Promise<Tactic> {
+  if (!order.trim()) return strategy(a)
   if (a.model !== 'Integrado') {
     try {
       return await decide(
@@ -42,13 +44,20 @@ export async function resolve(
           order.slice(0, 850),
           a.identity.slice(0, 650),
           a.specialty,
+          a.secondary,
           a.memory.slice(-2).join(' ').slice(0, 350),
         ].join('\n'),
         context,
         signal,
       )
     } catch {
-      if (!signal?.aborted) notify('IA externa no disponible. Se mantiene el motor integrado.')
+      if (!signal?.aborted)
+        notify(
+          previous
+            ? 'IA externa no disponible. Se conserva la táctica actual.'
+            : 'IA externa no disponible. Se usa el motor integrado.',
+        )
+      if (previous) return previous
     }
   }
   return strategy(a, order)
@@ -75,7 +84,7 @@ export function Prepare({
   notify: (s: string) => void
 }) {
   const other = roster.filter((a) => a.id !== agent.id)
-  const [opponent, setOpponent] = useState(other[0]!)
+  const [preferred, setOpponent] = useState(other[0]!)
   const [order, setOrder] = useState(''),
     [teamOrder, setTeamOrder] = useState('')
   const [mode, setMode] = useState('1v1'),
@@ -90,6 +99,23 @@ export function Prepare({
   const ffa = mode === 'ffa',
     teamSize = ffa ? 1 : Number(mode[0])
   const squad = [agent, ...allies.map((id) => roster.find((a) => a.id === id)!)].slice(0, teamSize)
+  const count = ffa ? size - 1 : teamSize
+  const rivals = other.filter((a) => !squad.includes(a))
+  const bots = ['Nexo', 'Cobalto', 'Argón', 'Dínamo', 'Ónix', 'Vector', 'Fénix']
+  for (let i = 0; rivals.length < count; i++) {
+    const model = roster[i % roster.length]!
+    rivals.push({
+      ...model,
+      id: 'cpu-' + i,
+      name: 'CPU · ' + bots[i],
+      level: agent.level,
+      wins: 0,
+      losses: 0,
+      model: 'Integrado',
+    })
+  }
+  const opponent = rivals.find((a) => a.id === preferred.id) ?? rivals[0]!
+  const instructions = [teamSize > 1 ? teamOrder : '', order].join(' ').trim()
   const boot = useRef<AbortController | null>(null)
   async function launch() {
     if (boot.current) return
@@ -100,14 +126,16 @@ export function Prepare({
         id: a.id,
         level: a.level,
         specialty: a.specialty,
-        ability: abilityFromPrompt(order + ' ' + a.identity),
+        secondary: a.secondary,
+        ability: abilityFromPrompt((i === 0 ? instructions : teamOrder) + ' ' + a.identity),
         team: 0,
         name: a.name,
         color: palette[i * 2]!,
         variant: a.variant,
+        personality: a.personality,
         tactic: await resolve(
           a,
-          [teamSize > 1 ? teamOrder : '', i === 0 ? order : ''].join(' '),
+          i === 0 ? instructions : teamOrder,
           'Rival ' + opponent.name,
           notify,
           controller.signal,
@@ -115,19 +143,19 @@ export function Prepare({
       })),
     )
     if (controller.signal.aborted) return
-    const opponents = [opponent, ...roster.filter((a) => a.id !== opponent.id)]
-    const count = ffa ? size - 1 : teamSize
+    const opponents = [opponent, ...rivals.filter((a) => a.id !== opponent.id)]
     for (let i = 0; i < count; i++) {
-      const rival = opponents[i % opponents.length]!
+      const rival = opponents[i]!
       const isDrill = training && i === 0
       entrants.push({
         id: 'bot-' + i,
         team: ffa ? i + 1 : 1,
-        name:
-          isDrill && drill === 1 ? 'Saco' : rival.name + (i >= opponents.length ? ' ' + (i + 1) : ''),
+        name: isDrill && drill === 1 ? 'Saco' : rival.name,
         variant: rival.variant,
+        personality: rival.personality,
         ability: abilityFromPrompt(rival.identity),
         specialty: rival.specialty,
+        secondary: rival.secondary,
         color: palette[ffa ? i + 1 : i * 2 + 1]!,
         level: training ? level : rival.level,
         tactic: isDrill && drill === 2 ? interpret('presión agresiva con puños') : strategy(rival),
@@ -135,10 +163,7 @@ export function Prepare({
     }
     const fight = createFight(entrants, { pure })
     if (training && drill === 1) {
-      const bag = fight.fighters.at(-1)!
-      bag.action = 'guard'
-      bag.actionFrames = 1e6
-      bag.wait = 1e6
+      fight.fighters.at(-1)!.trainingBag = true
     }
     start({ fight, owners: new Map(squad.map((a) => [a.id, a.id])), ranked: !training })
   }
@@ -156,7 +181,7 @@ export function Prepare({
   useEffect(() => {
     if (!training && remaining === 0) void launch()
   }, [remaining, training])
-  const tactic = strategy(agent, order)
+  const tactic = strategy(agent, instructions)
   return (
     <div className="columns">
       <section className="stack">
@@ -175,13 +200,25 @@ export function Prepare({
           </div>
         </div>
         <div className="box stack">
-          <p className="kicker">Lectura táctica · {agent.model}</p>
+          <p className="kicker">Estimación local · {agent.model}</p>
           <p>
             {styles[tactic.style]} · {tactic.conserve ? 'Prioriza la resistencia' : 'Ritmo normal'}
             {tactic.trigger !== 'none' ? ' · Cambio a ' + styles[tactic.response] : ''}
           </p>
           <p className="muted">{agent.identity}</p>
-          <small>{skillInfo(abilityFromPrompt(order + ' ' + agent.identity), agent.level)}</small>
+          {(!training || drill !== 1) && (
+            <small>
+              Rival · {training && drill === 2 ? 'Agresivo' : styles[strategy(opponent).style]} ·
+              Integrado · {opponent.wins} V / {opponent.losses} D
+            </small>
+          )}
+          {instructions && (
+            <small>
+              Solo se aplican tácticas y habilidades permitidas. Se ignoran los cambios de vida, daño y
+              reglas.
+            </small>
+          )}
+          <small>{skillInfo(abilityFromPrompt(instructions + ' ' + agent.identity), agent.level)}</small>
         </div>
       </section>
       <form
@@ -287,9 +324,9 @@ export function Prepare({
             Rival simulado
             <select
               value={opponent.id}
-              onChange={(e) => setOpponent(roster.find((a) => a.id === e.target.value)!)}
+              onChange={(e) => setOpponent(rivals.find((a) => a.id === e.target.value)!)}
             >
-              {other.map((a) => (
+              {rivals.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name} · {styles[strategy(a).style]}
                 </option>

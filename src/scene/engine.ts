@@ -7,7 +7,15 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { BACKDROP, HERO_ANGLE, combatArena, heroStage, type Environment } from './environments'
 import { Motion } from './motion'
-import { Robot, VARIANTS, buildRobotGeometry, createSurfaceMaps, disposeRobotGeometry, type RobotGeometry, type SurfaceMaps } from './robot'
+import {
+  Robot,
+  VARIANTS,
+  buildRobotGeometry,
+  createSurfaceMaps,
+  disposeRobotGeometry,
+  type RobotGeometry,
+  type SurfaceMaps,
+} from './robot'
 import { disposeTree } from './sculpt'
 import { contactShadow, seeded, softDot } from './stage'
 
@@ -21,6 +29,7 @@ export type VisualFighter = {
   hp: number
   action: string
   variant?: number
+  level?: number
   /** Life lost in the most recent hit received. */
   damage?: number
   /** Changes with every hit received. */
@@ -53,8 +62,14 @@ interface Popup {
 }
 
 const GRADE = {
-  uniforms: { tDiffuse: { value: null }, base: { value: new THREE.Vector3() }, hero: { value: 0 }, time: { value: 0 } },
-  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  uniforms: {
+    tDiffuse: { value: null },
+    base: { value: new THREE.Vector3() },
+    hero: { value: 0 },
+    time: { value: 0 },
+  },
+  vertexShader:
+    'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse; uniform vec3 base; uniform float hero, time; varying vec2 vUv;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -77,8 +92,10 @@ const GRADE = {
 
 const SOFT_CLIP = {
   uniforms: { tDiffuse: { value: null } },
-  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main() { vec3 c = texture2D(tDiffuse, vUv).rgb; float m = max(max(c.r, c.g), c.b); gl_FragColor = vec4(m > 1.5 ? c * ((1.5 + (m - 1.5) / (1.0 + (m - 1.5) * 0.28)) / m) : c, 1.0); }',
+  vertexShader:
+    'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader:
+    'uniform sampler2D tDiffuse; varying vec2 vUv; void main() { vec3 c = texture2D(tDiffuse, vUv).rgb; float m = max(max(c.r, c.g), c.b); gl_FragColor = vec4(m > 1.5 ? c * ((1.5 + (m - 1.5) / (1.0 + (m - 1.5) * 0.28)) / m) : c, 1.0); }',
 }
 
 const DPR = [1, 1.5, 2]
@@ -105,6 +122,9 @@ export class ArenaEngine {
   private environment: Environment | null = null
   private timer = new THREE.Timer()
   private clock = 0
+  private resolutionScale = 1
+  private frameWindow = 0
+  private frameCount = 0
   private maps: SurfaceMaps
   private shadowMap = softDot()
   private geometries = new Map<number, RobotGeometry>()
@@ -132,7 +152,11 @@ export class ArenaEngine {
     private options: EngineOptions,
   ) {
     const { hero, quality } = options
-    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false })
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: false,
+      powerPreference: 'high-performance',
+      stencil: false,
+    })
     const canvas = this.renderer.domElement
     canvas.style.cssText = 'display:block;width:100%;height:100%;outline:none'
     this.renderer.shadowMap.enabled = true
@@ -147,7 +171,10 @@ export class ArenaEngine {
 
     this.pmrem = new THREE.PMREMGenerator(this.renderer)
     this.maps = createSurfaceMaps(seeded(11))
-    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: quality === 0 ? 0 : 4 })
+    const target = new THREE.WebGLRenderTarget(1, 1, {
+      type: THREE.HalfFloatType,
+      samples: quality === 0 ? 0 : 4,
+    })
     this.composer = new EffectComposer(this.renderer, target)
     this.composer.addPass(new RenderPass(this.scene, this.camera))
     if (quality > 0) {
@@ -182,19 +209,40 @@ export class ArenaEngine {
 
     const count = 220
     const geometry = new THREE.BufferGeometry()
-    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * 3).fill(-50), 3))
+    geometry.setAttribute(
+      'position',
+      new THREE.BufferAttribute(new Float32Array(count * 3).fill(-50), 3),
+    )
     geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 3), 3))
-    const points = new THREE.Points(geometry, new THREE.PointsMaterial({ size: 0.055, map: this.shadowMap, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }))
+    const points = new THREE.Points(
+      geometry,
+      new THREE.PointsMaterial({
+        size: 0.055,
+        map: this.shadowMap,
+        vertexColors: true,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    )
     points.frustumCulled = false
-    this.sparks = { points, velocity: new Float32Array(count * 3), life: new Float32Array(count), next: 0 }
+    this.sparks = {
+      points,
+      velocity: new Float32Array(count * 3),
+      life: new Float32Array(count),
+      next: 0,
+    }
     this.scene.add(points, this.flash)
 
     if (hero) this.setEnvironment(heroStage(quality))
     else if (quality > 0) {
-      void import('./fragments').then(m=>m.fragments(this.scene)).then(effect=>{
-        if(this.disposed)effect.dispose()
-        else this.fragments=effect
-      }).catch(()=>console.warn('Efectos de física no disponibles.'))
+      void import('./fragments')
+        .then((m) => m.fragments(this.scene))
+        .then((effect) => {
+          if (this.disposed) effect.dispose()
+          else this.fragments = effect
+        })
+        .catch(() => console.warn('Efectos de física no disponibles.'))
     }
     this.resize = new ResizeObserver(() => this.fit())
     this.resize.observe(container)
@@ -231,7 +279,10 @@ export class ArenaEngine {
     wanted.forEach((data, index) => {
       const variant = (((data.variant ?? 0) % VARIANTS) + VARIANTS) % VARIANTS
       let actor = this.actors.get(data.id)
-      if (actor && (actor.robot.color !== data.color || actor.robot.name !== data.name || actor.variant !== variant)) {
+      if (
+        actor &&
+        (actor.robot.color !== data.color || actor.robot.name !== data.name || actor.variant !== variant)
+      ) {
         this.remove(data.id, actor)
         actor = undefined
       }
@@ -239,7 +290,7 @@ export class ArenaEngine {
         actor = this.create(data, variant, index)
         this.actors.set(data.id, actor)
       }
-      if (data.hitId !== undefined && data.hitId !== actor.data.hitId) this.impact(actor, data)
+      if (data.hitId !== undefined && data.hitId > (actor.data.hitId ?? 0)) this.impact(actor, data)
       // A jump this large is a corner reset, not a step: place the fighter and reframe.
       if (!this.options.hero && Math.hypot(data.x - actor.data.x, data.z - actor.data.z) > 1.2) {
         actor.robot.root.position.set(data.x, 0, data.z)
@@ -265,7 +316,17 @@ export class ArenaEngine {
     robot.root.position.set(at.x, 0, at.z)
     robot.root.rotation.y = data.yaw
     this.scene.add(robot.root, shadow)
-    return { data: { ...data }, variant, robot, motion: new Motion(robot, this.options.hero, index), shadow, yaw: data.yaw, vx: 0, vz: 0, flash: 0 }
+    return {
+      data: { ...data },
+      variant,
+      robot,
+      motion: new Motion(robot, this.options.hero, index),
+      shadow,
+      yaw: data.yaw,
+      vx: 0,
+      vz: 0,
+      flash: 0,
+    }
   }
 
   private remove(id: string, actor: Actor) {
@@ -289,14 +350,19 @@ export class ArenaEngine {
       this.burst(at, Math.min(60, 18 + amount * 2), actor.robot.glowColor)
       this.flash.position.copy(at)
       this.flash.intensity = 26
-      if(amount>=10 || data.hp===0)this.fragments?.burst(at)
+      if (amount >= 10 || data.hp === 0) this.fragments?.burst(at)
     }
     const element = document.createElement('span')
     element.textContent = `-${Math.round(amount)}`
     const size = Math.min(56, 26 + amount * 1.2)
     element.style.cssText = `position:absolute;left:0;top:0;font:italic 900 ${size}px "Barlow Condensed","Arial Narrow",sans-serif;color:${amount >= 15 ? '#ffd24a' : '#fff'};text-shadow:0 2px 0 #7a0d14,0 0 14px rgba(255,40,50,.85);will-change:transform,opacity;opacity:0`
     this.overlay.appendChild(element)
-    this.popups.push({ element, world: at.clone().setY(at.y + 0.3), age: 0, drift: (this.popups.length % 3) - 1 })
+    this.popups.push({
+      element,
+      world: at.clone().setY(at.y + 0.3),
+      age: 0,
+      drift: (this.popups.length % 3) - 1,
+    })
     if (this.popups.length > 16) this.popups.shift()?.element.remove()
   }
 
@@ -339,7 +405,12 @@ export class ArenaEngine {
     const width = Math.max(1, this.container.clientWidth)
     const height = Math.max(1, this.container.clientHeight)
     // Cap the total pixel count as well as the density, for very large displays.
-    const ratio = Math.min(window.devicePixelRatio || 1, DPR[this.options.quality], Math.sqrt(5_000_000 / (width * height)))
+    const ratio =
+      Math.min(
+        window.devicePixelRatio || 1,
+        DPR[this.options.quality],
+        Math.sqrt(5_000_000 / (width * height)),
+      ) * this.resolutionScale
     this.renderer.setPixelRatio(ratio)
     this.renderer.setSize(width, height, false)
     this.composer.setPixelRatio(ratio)
@@ -375,6 +446,22 @@ export class ArenaEngine {
     if (!this.onScreen || this.disposed) return
     const dt = Math.min(0.05, this.timer.getDelta())
     this.clock += dt
+    // Use long windows and separate thresholds to avoid repeated render-target allocations.
+    this.frameWindow += dt
+    this.frameCount++
+    if (this.frameWindow >= 3) {
+      const fps = this.frameCount / this.frameWindow
+      const scale = THREE.MathUtils.clamp(
+        this.resolutionScale + (fps < 28 ? -0.15 : fps > 54 ? 0.05 : 0),
+        0.65,
+        1,
+      )
+      this.frameWindow = this.frameCount = 0
+      if (this.resolutionScale !== scale) {
+        this.resolutionScale = scale
+        this.fit()
+      }
+    }
     const ambient = this.reduced ? 0 : 1
     for (const actor of this.actors.values()) this.updateActor(actor, dt)
     this.environment?.tick(this.clock * ambient, dt * ambient)
@@ -405,18 +492,30 @@ export class ArenaEngine {
     actor.vz = damp(actor.vz, (root.position.z - pz) * inverse, 12, dt)
     const s = Math.sin(actor.yaw)
     const c = Math.cos(actor.yaw)
-    actor.motion.update(dt, this.clock, actor.vx * c - actor.vz * s, actor.vx * s + actor.vz * c, this.reduced)
+    actor.motion.update(
+      dt,
+      this.clock,
+      actor.vx * c - actor.vz * s,
+      actor.vx * s + actor.vz * c,
+      this.reduced,
+    )
     joints.hips.getWorldPosition(V)
     actor.shadow.position.set(V.x, 0.006, V.z)
     actor.flash = Math.max(0, actor.flash - dt * 5)
     let power = 2.8
     if (data.action === 'ko' || data.hp <= 0) power = 0.12
-    else if (data.hp < 25 && !this.reduced) power = Math.sin(this.clock * 31) + Math.sin(this.clock * 13) > 1.1 ? 0.7 : 2.6
+    else if (data.hp < 25 && !this.reduced)
+      power = Math.sin(this.clock * 31) + Math.sin(this.clock * 13) > 1.1 ? 0.7 : 2.6
     if (data.action === 'special') power = 6
     materials.glow.color.copy(glowColor).multiplyScalar(power)
-    const wear=1-data.hp/100
-    materials.armor.roughness=0.44+wear*.37
-    materials.armor.color.set(actor.robot.color).multiplyScalar(1-wear*.38)
+    const level = data.level ?? 1
+    materials.ivory.color.set(
+      level >= 100 ? '#bdfaff' : level >= 50 ? '#efb53c' : level >= 20 ? '#c1ccdc' : '#ddd5c3',
+    )
+    materials.ivory.metalness = level >= 20 ? 0.76 : 0.12
+    const wear = 1 - data.hp / 100
+    materials.armor.roughness = 0.44 + wear * 0.37
+    materials.armor.color.set(actor.robot.color).multiplyScalar(1 - wear * 0.38)
     materials.armor.emissive.setRGB(1, 0.75, 0.6)
     materials.armor.emissiveIntensity = this.reduced ? 0 : actor.flash * 0.35
   }
@@ -432,7 +531,12 @@ export class ArenaEngine {
       s.velocity[i * 3 + 1] -= 9 * dt
       const y = position.getY(i) + s.velocity[i * 3 + 1] * dt
       if (y < 0.02) s.velocity[i * 3 + 1] *= -0.4
-      position.setXYZ(i, position.getX(i) + s.velocity[i * 3] * dt, s.life[i] <= 0 ? -50 : Math.max(0.02, y), position.getZ(i) + s.velocity[i * 3 + 2] * dt)
+      position.setXYZ(
+        i,
+        position.getX(i) + s.velocity[i * 3] * dt,
+        s.life[i] <= 0 ? -50 : Math.max(0.02, y),
+        position.getZ(i) + s.velocity[i * 3 + 2] * dt,
+      )
     }
     if (live) position.needsUpdate = true
     this.flash.intensity *= Math.exp(-dt * 16)
@@ -462,7 +566,15 @@ export class ArenaEngine {
     const at = POSITION
     // The nearest opponent gives the subject's line of sight.
     let rival: Actor | undefined
-    if (subject) for (const a of actors) if (a !== subject && (!rival || a.robot.root.position.distanceTo(subject.robot.root.position) < rival.robot.root.position.distanceTo(subject.robot.root.position))) rival = a
+    if (subject)
+      for (const a of actors)
+        if (
+          a !== subject &&
+          (!rival ||
+            a.robot.root.position.distanceTo(subject.robot.root.position) <
+              rival.robot.root.position.distanceTo(subject.robot.root.position))
+        )
+          rival = a
     const mode = subject ? this.mode : 6
     switch (mode) {
       case 1: {
@@ -512,12 +624,19 @@ export class ArenaEngine {
         const nx = -V.z
         const nz = V.x
         // Every cut opens with the focused fighter on the left, matching the HUD.
-        const current = this.cut ? 1 : (this.camera.position.x - centre.x) * nx + (this.camera.position.z - centre.z) * nz
+        const current = this.cut
+          ? 1
+          : (this.camera.position.x - centre.x) * nx + (this.camera.position.z - centre.z) * nz
         if (Math.abs(current) > 0.6 || this.cut) this.side = current >= 0 ? 1 : -1
         const swing = this.reduced ? 0.25 : 0.25 + Math.sin(this.clock * 0.17) * 0.3
-        const busy = !this.reduced && ['special', 'ko', 'victory', 'grapple'].includes(subject.data.action)
+        const busy =
+          !this.reduced && ['special', 'ko', 'victory', 'grapple'].includes(subject.data.action)
         const distance = (3.9 + spread * 1.55 + (busy ? -0.7 : 0)) * wide
-        at.set(centre.x + (nx * this.side * Math.cos(swing) + V.x * Math.sin(swing)) * distance, 1.55 + (this.reduced ? 0 : Math.sin(this.clock * 0.23) * 0.25) + spread * 0.18, centre.z + (nz * this.side * Math.cos(swing) + V.z * Math.sin(swing)) * distance)
+        at.set(
+          centre.x + (nx * this.side * Math.cos(swing) + V.x * Math.sin(swing)) * distance,
+          1.55 + (this.reduced ? 0 : Math.sin(this.clock * 0.23) * 0.25) + spread * 0.18,
+          centre.z + (nz * this.side * Math.cos(swing) + V.z * Math.sin(swing)) * distance,
+        )
         centre.y = 1.05
       }
     }

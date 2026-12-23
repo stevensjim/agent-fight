@@ -45,6 +45,17 @@ function windup(a: Fighter, b: Fighter) {
   Object.assign(b, { x: 0, z: 1, wait: 10 })
 }
 
+test('the training bag returns to guard after a knockback and a round reset without fighting back', () => {
+  const f = duel({ rounds: 2, duration: 4, rest: 0 })
+  const [a, b] = f.fighters
+  b.trainingBag = true
+  windup(a, b)
+  a.action = 'grapple'
+  for (let i = 0; i < 230; i++) step(f)
+  expect(b.hitId).toBeGreaterThan(0)
+  expect([f.round, a.hp, b.damage]).toEqual([2, 100, 0])
+})
+
 test('a lethal strike credits only remaining health and cannot settle twice', () => {
   const f = duel()
   const [a, b] = f.fighters
@@ -251,12 +262,15 @@ test('Supernova spends 50 once and cannot be rearmed by a coaching change', () =
 })
 
 test('specialized recovery increases low-energy regeneration only after unlocking', () => {
-  function recover(level: number, specialty?: string) {
-    const f = duel({}, { level, specialty })
+  function recover(level: number, specialty?: string, secondary?: string) {
+    const f = duel({}, { level, specialty, secondary })
     f.fighters[0].energy = 10
     step(f)
     return f.fighters[0].energy
   }
   expect(recover(9, 'Recuperación')).toBe(recover(9))
   expect(recover(10, 'Recuperación')).toBeGreaterThan(recover(10))
+  expect(recover(29, 'Agresión', 'Recuperación')).toBe(recover(29, 'Agresión'))
+  expect(recover(30, 'Agresión', 'Recuperación')).toBeGreaterThan(recover(30, 'Agresión'))
+  expect(recover(30, 'Recuperación', 'Recuperación')).toBe(recover(30, 'Recuperación'))
 })

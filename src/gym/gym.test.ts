@@ -16,6 +16,7 @@ async function match(ranked: boolean) {
     })),
   )
   const frames = [capture(result)]
+  result.fighters[0]!.tactic = interpret('Patada')
   result.phase = 'end'
   result.winner = 0
   result.fighters[1]!.hp = 0
@@ -39,7 +40,11 @@ async function match(ranked: boolean) {
 }
 test('two tabs completing the same fight credit the winner once and a stale editor cannot roll it back', async () => {
   const { entry, owners, before } = await match(true)
-  await Promise.all([finishMatch(entry, owners), finishMatch(entry, owners)])
+  const loser = (await roster())[1]!
+  const [one, two] = [...owners].map((pair) => new Map([pair]))
+  await Promise.all([finishMatch(entry, one!), finishMatch(entry, two!)])
+  await finishMatch(entry, owners)
+  expect((await roster()).find((a) => a.id === loser.id)?.losses).toBe(loser.losses + 1)
   await saveAgent({ ...before, personality: 'Honorable' })
   const after = (await roster()).find((a) => a.id === before.id)!
   expect([after.level, after.wins]).toEqual([before.level + 1, before.wins + 1])
@@ -49,7 +54,10 @@ test('reviewing a training session restores the earlier health without changing 
   const { entry, owners, before } = await match(false)
   await finishMatch(entry, owners)
   const record = (await historyList()).find((r) => r.id === entry.id)!
-  expect(playback(record, record.frames[0]!).fighters[1]!.hp).toBe(100)
+  const replay = playback(record, record.frames[0]!)
+  expect(replay.fighters[1]!.hp).toBe(100)
+  expect(replay.fighters[0]!.tactic.focus).toBe('mixed')
+  expect(record.result.fighters[0]!.tactic.focus).toBe('kick')
   expect(record.result.fighters[1]!.hp).toBe(0)
   expect((await roster()).find((a) => a.id === before.id)?.level).toBe(before.level)
 })

@@ -32,7 +32,7 @@ import './online.css'
 export interface OnlineProps {
   squad?: Profile[]
   profile: Profile
-  resolve: (text: string) => Promise<Tactic>
+  resolve: (text: string, size: number) => Promise<Tactic[]>
   renderFight: (room: RoomState, client: Client) => ReactNode
   exit: () => void
 }
@@ -142,8 +142,8 @@ export function Online({ profile, squad = [], resolve, renderFight, exit }: Onli
   const [stale, setStale] = useState(false)
   const [invite, setInvite] = useState(readInvite)
 
-  const entrant = profile
-  const { tactic } = profile
+  const [allowHandoff, setAllowHandoff] = useState(false)
+  const entrant = { ...profile, allowHandoff }
 
   useEffect(() => () => active.current?.leave(), [])
 
@@ -226,6 +226,7 @@ export function Online({ profile, squad = [], resolve, renderFight, exit }: Onli
       <>
         <Hub
           profile={entrant}
+          setAllowHandoff={setAllowHandoff}
           squad={squad}
           invite={invite}
           dismissInvite={dismissInvite}
@@ -316,7 +317,6 @@ export function Online({ profile, squad = [], resolve, renderFight, exit }: Onli
           room={room}
           me={me}
           client={client}
-          habitual={tactic}
           resolve={resolve}
         />
       ) : (
@@ -352,6 +352,7 @@ function LeaveButton({
 
 function Hub({
   profile,
+  setAllowHandoff,
   squad,
   invite,
   dismissInvite,
@@ -361,6 +362,7 @@ function Hub({
   exit,
 }: {
   profile: Profile
+  setAllowHandoff: (allowed: boolean) => void
   squad: Profile[]
   invite: Invite | null
   dismissInvite: () => void
@@ -422,6 +424,17 @@ function Hub({
       )}
 
       <fieldset className="online-fields stack" disabled={connecting}>
+        {chosen === 'peer' && (
+          <label>
+            <input
+              type="checkbox"
+              checked={profile.allowHandoff}
+              onChange={(e) => setAllowHandoff(e.target.checked)}
+            />
+            Permitir relevo P2P. Si todos aceptan, otro jugador recibirá las tácticas interpretadas y las
+            credenciales de recuperación para continuar si sale el anfitrión.
+          </label>
+        )}
         {invite && (
           <InviteCard invite={invite} profile={profile} enter={enter} dismiss={dismissInvite} />
         )}
@@ -455,7 +468,7 @@ function Hub({
             {competitive
               ? 'Este modo se arbitra siempre en el servidor.'
               : transport === 'peer'
-                ? 'El anfitrión arbitra desde su navegador. El resultado no se verifica. Si sale, otro jugador puede tomar el relevo.'
+                ? 'El anfitrión arbitra desde su navegador. El resultado no se verifica. Usa el servidor si no confías en los participantes.'
                 : 'El servidor arbitra la partida y la sala continúa aunque salga el anfitrión.'}
           </p>
           <div className="row">
@@ -691,10 +704,12 @@ function PublicRooms({
 }
 
 function RoomSettings({
+  locked,
   mode,
   value,
   onChange,
 }: {
+  locked?: boolean
   mode: Mode
   value: Settings
   onChange: (settings: Settings) => void
@@ -715,6 +730,7 @@ function RoomSettings({
       <label>
         <input
           type="checkbox"
+          disabled={locked}
           checked={value.private}
           onChange={(e) => onChange({ ...value, private: e.target.checked })}
         />
@@ -814,6 +830,7 @@ function Lobby({ room, me, client }: { room: RoomState; me: Member | undefined; 
           <h2>Reglas</h2>
           {host ? (
             <RoomSettings
+              locked
               mode={room.mode}
               value={{
                 private: room.private,
@@ -1023,14 +1040,12 @@ function Preparation({
   room,
   me,
   client,
-  habitual,
   resolve,
 }: {
   room: RoomState
   me: Member | undefined
   client: Client
-  habitual: Tactic
-  resolve: (text: string) => Promise<Tactic>
+  resolve: (text: string, size: number) => Promise<Tactic[]>
 }) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -1045,19 +1060,19 @@ function Preparation({
   }, [])
 
   const team = squadSize(room.mode) > 1
-  function send(tactic?: Tactic) {
-    setSent(tactic ?? null)
-    client.ready(tactic)
+  function send(tactics?: Tactic[]) {
+    setSent(tactics?.[0] ?? null)
+    client.ready(tactics)
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault()
     const order = text.trim()
     setFailure('')
-    if (!order) return send(team ? undefined : habitual)
+    if (!order) return send()
     setBusy(true)
     try {
-      const tactic = await resolve(order)
+      const tactic = await resolve(order, squadSize(room.mode))
       // The clock may have started the fight while the order was being read.
       if (mounted.current) send(tactic)
     } catch {
@@ -1107,7 +1122,7 @@ function Preparation({
                 <textarea
                   value={text}
                   onChange={(e) => setText(e.target.value)}
-                  maxLength={2000}
+                  maxLength={850}
                   rows={5}
                   disabled={busy}
                   placeholder="Ejemplo: guarda distancia y contraataca cuando se canse"
@@ -1120,7 +1135,7 @@ function Preparation({
                   {busy ? 'Interpretando' : text.trim() ? 'Enviar y listo' : 'Listo con la habitual'}
                 </button>
                 {(busy || !!failure) && (
-                  <button type="button" onClick={() => send(team ? undefined : habitual)}>
+                  <button type="button" onClick={() => send()}>
                     Usar la habitual
                   </button>
                 )}

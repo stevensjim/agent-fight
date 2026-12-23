@@ -156,7 +156,7 @@ export function specialtyFor(value: unknown, level: number) {
   return level >= 10 ? specialties.find((s) => s === value) : undefined
 }
 export function bonus(a: Fighter, specialty: string) {
-  return a.specialty === specialty ? (a.level >= 30 ? 0.1 : 0.05) : 0
+  return a.specialty === specialty || a.secondary === specialty ? 0.05 : 0
 }
 export function activeBuff(a: Fighter, skill: Ability) {
   return a.buffSeconds > 0 && (a.skill === skill || a.skill === transformation)

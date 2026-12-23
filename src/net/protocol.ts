@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { squadSize } from './types'
 import { resolveAbility, specialtyFor } from '../game/abilities'
-import { attributes, MAX_LEVEL, sanitizeTactic } from '../game/index'
+import { attributes, MAX_LEVEL, personalities, sanitizeTactic } from '../game/index'
 import type { Fight, Tactic } from '../game/index'
 import type { Member, RoomState, Listing } from './types'
 
@@ -33,14 +33,18 @@ const ability = z
   .max(50)
   .refine((value) => resolveAbility(value, sanitizeTactic(null), MAX_LEVEL) === value)
   .transform((value) => resolveAbility(value, sanitizeTactic(null), MAX_LEVEL))
+const specialty = z
+  .string()
+  .max(32)
+  .refine((value) => specialtyFor(value, MAX_LEVEL) === value)
+  .optional()
 const profile = z.strictObject({
   id: z.uuid().optional(),
+  allowHandoff: z.boolean().optional(),
+  personality: z.enum(personalities).optional(),
   ability: ability.optional(),
-  specialty: z
-    .string()
-    .max(32)
-    .refine((value) => specialtyFor(value, MAX_LEVEL) === value)
-    .optional(),
+  specialty,
+  secondary: specialty,
   name: z
     .string()
     .trim()
@@ -81,8 +85,13 @@ const command = z.discriminatedUnion('kind', [
   }),
   z.strictObject({ kind: z.literal('resume'), code, token: z.uuid(), fallback: z.uuid().optional() }),
   z.strictObject({ kind: z.literal('configure'), options }),
-  z.strictObject({ kind: z.literal('ready'), tactic: tactic.optional() }),
-  z.strictObject({ kind: z.literal('coach'), tactic }),
+  z.strictObject({ kind: z.literal('ready'), tactics: z.array(tactic).min(1).max(4).optional() }),
+  z.strictObject({
+    kind: z.literal('coach'),
+    tactic,
+    phase: z.enum(['intro', 'fight', 'break', 'end']),
+    round: z.int().positive(),
+  }),
   z.strictObject({ kind: z.literal('start') }),
   z.strictObject({ kind: z.literal('back') }),
   z.strictObject({ kind: z.literal('leave') }),

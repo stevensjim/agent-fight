@@ -13,6 +13,12 @@ export type Frame = Pick<Fight, 'phase' | 'seconds' | 'tick' | 'round'> & {
     | 'action'
     | 'actionFrame'
     | 'actionFrames'
+    | 'tactic'
+    | 'targetId'
+    | 'exhausted'
+    | 'skillCooldown'
+    | 'orders'
+    | 'cooldown'
     | 'hitId'
     | 'lastDamage'
     | 'damage'
@@ -27,6 +33,7 @@ export type RecordFight = {
   result: Fight
   frames: Frame[]
   me: string
+  credited?: string[]
   ranked: boolean
   agentId: string
 }
@@ -63,6 +70,12 @@ export function capture(f: Fight): Frame {
         action,
         actionFrame,
         actionFrames,
+        tactic,
+        targetId,
+        exhausted,
+        skillCooldown,
+        orders,
+        cooldown,
         hitId,
         lastDamage,
         damage,
@@ -77,6 +90,12 @@ export function capture(f: Fight): Frame {
         action,
         actionFrame,
         actionFrames,
+        tactic,
+        targetId,
+        exhausted,
+        skillCooldown,
+        orders,
+        cooldown,
         hitId,
         lastDamage,
         damage,
@@ -100,27 +119,34 @@ export function playback(record: RecordFight, frame: Frame): Fight {
 export function finishMatch(record: RecordFight, owners: Map<string, string>) {
   return db.transaction('rw', db.agents, db.matches, async () => {
     const { result: f, id } = record
-    if (f.phase !== 'end' || id !== f.id || (await db.matches.get(id))) return false
-    await db.matches.add(record)
-    // Keep old result IDs for idempotency, but bound the cost of replay storage.
-    const previous = await db.matches.orderBy('date').reverse().offset(12).limit(1).first()
-    if (previous?.frames.length) await db.matches.update(previous.id, { frames: [] })
+    if (f.phase !== 'end' || id !== f.id) return false
+    const saved = await db.matches.get(id)
+    // Older records already settled before per-agent receipts were introduced.
+    if (saved && (!saved.credited || !saved.ranked || saved.result.winner !== f.winner)) return false
+    if (!saved) {
+      await db.matches.add({ ...record, credited: [] })
+      // Keep old result IDs for idempotency, but bound the cost of replay storage.
+      const previous = await db.matches.orderBy('date').reverse().offset(12).limit(1).first()
+      if (previous?.frames.length) await db.matches.update(previous.id, { frames: [] })
+    }
     if (record.ranked && f.winner !== null) {
-      const credited = new Set<string>()
-      for (const fighter of f.fighters) {
+      const credited = new Set(saved?.credited)
+      for (const fighter of (saved?.result ?? f).fighters) {
         const agentId = owners.get(fighter.id)
         if (!agentId || credited.has(agentId)) continue
-        credited.add(agentId)
         const agent = await db.agents.get(agentId)
-        if (agent)
-          await db.agents.update(
-            agentId,
-            fighter.team === f.winner
-              ? { level: agent.level + 1, wins: agent.wins + 1 }
-              : { losses: agent.losses + 1 },
-          )
+        if (!agent) continue
+        credited.add(agentId)
+        await db.agents.update(
+          agentId,
+          fighter.team === f.winner
+            ? { level: agent.level + 1, wins: agent.wins + 1 }
+            : { losses: agent.losses + 1 },
+        )
       }
+      if (saved && credited.size === saved.credited?.length) return false
+      await db.matches.update(id, { credited: [...credited] })
     }
-    return true
+    return !saved || record.ranked
   })
 }

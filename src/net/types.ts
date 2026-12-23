@@ -6,8 +6,16 @@ export type Mode =
 export type Role = 'player' | 'spectator'
 export type Profile = Pick<
   Entrant,
-  'name' | 'color' | 'level' | 'tactic' | 'variant' | 'ability' | 'specialty'
-> & { id?: string }
+  | 'name'
+  | 'color'
+  | 'level'
+  | 'tactic'
+  | 'variant'
+  | 'ability'
+  | 'specialty'
+  | 'secondary'
+  | 'personality'
+> & { id?: string; allowHandoff?: boolean }
 export const squadSize = (mode: Mode) =>
   mode === 'gym2' ? 2 : mode === 'gym3' ? 3 : mode === 'gym4' ? 4 : 1
 export type Options = {
@@ -26,6 +34,7 @@ export type Listing = {
   phase: 'lobby' | 'prep' | 'fight' | 'result'
 }
 export type Member = Omit<Entrant, 'tactic'> & {
+  allowHandoff?: boolean
   ownerId: string
   slot: number
   role: Role
@@ -55,8 +64,8 @@ export interface Client {
   quick(profile: Profile, mode: Mode): void
   configure(options: Options): void
   start(): void // lobby -> prep, or advance tournament from result
-  ready(tactic?: Tactic): void // all ready or 60 seconds -> fight
-  coach(tactic: Tactic): void
+  ready(tactics?: Tactic[]): void // all ready or 60 seconds -> fight
+  coach(tactic: Tactic, phase: Fight['phase'], round: number): void
   back(): void // host returns everyone from result to lobby
   leave(): void
 }

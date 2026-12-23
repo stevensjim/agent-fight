@@ -26,12 +26,14 @@ function normalize(e: Entrant, competitive = false): Entrant {
   const tactic = sanitizeTactic(e.tactic)
   return {
     id: e.id,
+    personality: e.personality,
     name: e.name.slice(0, 32),
     color: e.color,
     team: integer(e.team, 0, 7),
     level,
     ability: competitive ? 'Puño del Reactor' : resolveAbility(e.ability, tactic, level),
     specialty: specialtyFor(e.specialty, level),
+    secondary: level >= 30 && e.secondary !== e.specialty ? specialtyFor(e.secondary, level) : undefined,
     variant: integer(e.variant ?? 0, 0, 255),
     tactic,
   }
@@ -87,7 +89,7 @@ function lineUp(f: Fight) {
   teams.forEach((team, i) => {
     const group = live.filter((a) => a.team === team)
     group.forEach((a, j) => {
-      place(a, Math.PI / 2 + (2 * Math.PI * i) / teams.length + (j - (group.length - 1) / 2) * 0.38)
+      place(a, -Math.PI / 2 + (2 * Math.PI * i) / teams.length + (j - (group.length - 1) / 2) * 0.38)
       pose(a, 'idle')
       a.wait = Math.floor(random(f) * 12)
       a.side = random(f) < 0.5 ? -1 : 1
@@ -265,6 +267,10 @@ function separate(live: Fighter[]) {
 function decide(f: Fight, a: Fighter, b: Fighter) {
   a.targetId = b.id
   a.yaw = Math.atan2(b.x - a.x, b.z - a.z)
+  if (a.trainingBag) {
+    pose(a, 'guard')
+    return
+  }
   const d = distance(a, b),
     style = strategy(a, b)
   const patient = style === 'counter' || style === 'defensive'
@@ -486,6 +492,17 @@ function beginRound(f: Fight) {
   f.phase = 'fight'
   f.seconds = f.rules.duration
   log(f, 'Asalto ' + f.round)
+  const speaker = f.fighters.find((a, i) => i === (f.round - 1) % f.fighters.length && a.hp > 0)
+  if (speaker?.personality) {
+    const phrases = {
+      Calculador: 'Ya vi cómo te mueves.',
+      Provocador: '¿Eso es todo?',
+      Sereno: 'Un golpe a la vez.',
+      Explosivo: '¡Que tiemble la lona!',
+      Honorable: 'Que gane el mejor.',
+    }
+    log(f, speaker.name + ' · «' + phrases[speaker.personality] + '»')
+  }
 }
 export function step(f: Fight): void {
   if (f.phase === 'end') return

@@ -132,18 +132,26 @@ export function Session({ agent, local, remote, exit, again, reload, save, notif
   useEffect(() => {
     if (phase !== 'fight') return
     sound('bell')
-    if (!local || !mine || agent.model === 'Integrado' || f.rules.pure || round > 3) return
+    if (!local || !mine || agent.model === 'Integrado' || round > 3) return
     const generation = orderGeneration.current
     const timer = setTimeout(async () => {
-      const ctx = JSON.stringify(
-        f.fighters.map(({ hp, energy, team, damage }) => ({ hp, energy, team, damage })),
-      )
+      const ctx = JSON.stringify({
+        tactic: mine.tactic,
+        fighters: f.fighters.map(({ id, hp, energy, team, damage }) => ({
+          own: id === me,
+          hp,
+          energy,
+          team,
+          damage,
+        })),
+      })
       const next = await resolve(
         agent,
         'Adapta la estrategia al asalto actual.',
         ctx,
         notify,
         life.current.signal,
+        mine.tactic,
       )
       if (
         !life.current.signal.aborted &&
@@ -196,6 +204,7 @@ export function Session({ agent, local, remote, exit, again, reload, save, notif
   }, [clock, f.tick, phase])
   async function order(text: string) {
     const generation = ++orderGeneration.current
+    const { id, phase, round } = f
     const next = await resolve(
       agent,
       text,
@@ -204,7 +213,10 @@ export function Session({ agent, local, remote, exit, again, reload, save, notif
       life.current.signal,
     )
     if (life.current.signal.aborted || generation !== orderGeneration.current) return
-    if (remote) remote.client.coach(next)
+    const active = current.current
+    if (active.id !== id || active.phase !== phase || active.round !== round)
+      return notify('Cambió el asalto. Vuelve a enviar la orden.')
+    if (remote) remote.client.coach(next, phase, round)
     else if (!coach(current.current, me, next)) notify('La orden ya no está disponible.')
   }
   if (watch && record) return <Replay record={record} exit={() => setWatch(false)} finalOnly />
@@ -267,7 +279,6 @@ export function Session({ agent, local, remote, exit, again, reload, save, notif
               <button onClick={() => setReview(true)}>Analizar pelea</button>
             )}
             <button onClick={() => setWatch(true)}>Repetir final</button>
-            <button onClick={exit}>Salir</button>
           </div>
         </div>
       )}

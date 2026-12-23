@@ -4,7 +4,7 @@ import { sanitizeTactic } from '../game/index'
 import { code, randomCode, validPeerFrame } from './protocol'
 import type { Command, Frame, Handoff } from './protocol'
 import type { Client, Listing, Mode, Options, Profile, Role, RoomState, Transport } from './types'
-import type { Tactic } from '../game/index'
+import type { Tactic, Fight } from '../game/index'
 import { advertise, dial, discover, listings, openPeer, peerId } from './peer'
 
 function socket(): Promise<WebSocket> {
@@ -28,15 +28,30 @@ function socket(): Promise<WebSocket> {
 }
 const encode = (command: Command, seq: number, match = '') =>
   JSON.stringify({ v: 1, seq, match, command })
-function publicProfile({ id, name, color, level, variant, tactic, ability, specialty }: Profile) {
+function publicProfile({
+  id,
+  name,
+  color,
+  level,
+  variant,
+  tactic,
+  ability,
+  specialty,
+  secondary,
+  personality,
+  allowHandoff,
+}: Profile) {
   return {
     id,
+    allowHandoff,
+    personality,
     name,
     color,
     level,
     variant,
     ability,
     specialty: specialty || undefined,
+    secondary: secondary || undefined,
     tactic: sanitizeTactic(tactic),
   }
 }
@@ -98,7 +113,14 @@ export class Network implements Client {
     })
   }
   join(key: string, profile: Profile, role: Role = 'player') {
-    this.enter({ kind: 'join', code: key.trim().toUpperCase(), profile: publicProfile(profile), role })
+    this.enter({
+      kind: 'join',
+      code: key.trim().toUpperCase(),
+      profile: publicProfile(
+        role === 'spectator' ? { ...profile, tactic: sanitizeTactic(null) } : profile,
+      ),
+      role,
+    })
   }
   quick(profile: Profile, mode: Mode) {
     this.enter({
@@ -117,11 +139,11 @@ export class Network implements Client {
   start() {
     this.command({ kind: 'start' })
   }
-  ready(tactic?: Tactic) {
-    this.command({ kind: 'ready', tactic: tactic && sanitizeTactic(tactic) })
+  ready(tactics?: Tactic[]) {
+    this.command({ kind: 'ready', tactics: tactics?.map(sanitizeTactic) })
   }
-  coach(tactic: Tactic) {
-    this.command({ kind: 'coach', tactic: sanitizeTactic(tactic) })
+  coach(tactic: Tactic, phase: Fight['phase'], round: number) {
+    this.command({ kind: 'coach', tactic: sanitizeTactic(tactic), phase, round })
   }
   back() {
     this.command({ kind: 'back' })
@@ -212,6 +234,17 @@ export class Network implements Client {
       if (squad?.length !== frame.size - 1) {
         this.leave()
         this.onError('Necesitas ' + frame.size + ' agentes distintos para entrar en esta sala.')
+      } else if (
+        !window.confirm(
+          'La sala pide un equipo de ' +
+            frame.size +
+            '. ¿Compartir el perfil y las tácticas de ' +
+            squad.map((p) => p.name).join(', ') +
+            ' con la autoridad de esta sala?',
+        )
+      ) {
+        this.leave()
+        this.onError('Entrada cancelada. No se enviaron más agentes.')
       } else this.command({ ...join, squad })
       return
     }
@@ -252,6 +285,9 @@ export class Network implements Client {
       return
     }
     clearTimeout(this.admission)
+    // A crashed tab can leave a WebRTC channel apparently open for over a minute.
+    if (this.transport === 'peer' && !this.hosting)
+      this.admission = setTimeout(() => this.lost(generation), 6500)
     this.epoch = state.generation
     this.checkpoint = frame.backup ? structuredClone(frame.backup) : undefined
     this.match = frame.match

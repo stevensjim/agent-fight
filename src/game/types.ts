@@ -8,7 +8,10 @@ export type Tactic = {
   trigger: 'none' | 'tired' | 'hurt' | 'lowEnergy'
   response: Style
 }
+export const personalities = ['Calculador', 'Provocador', 'Sereno', 'Explosivo', 'Honorable'] as const
+export type Personality = (typeof personalities)[number]
 export type Entrant = {
+  personality?: Personality
   id: string
   name: string
   color: string
@@ -17,6 +20,7 @@ export type Entrant = {
   variant?: number
   ability?: Ability
   specialty?: string
+  secondary?: string
   tactic: Tactic
 }
 export type Rules = {
@@ -40,6 +44,7 @@ export type Action =
   | 'victory'
   | 'grapple'
 export type Fighter = Entrant & {
+  trainingBag?: boolean
   x: number
   z: number
   yaw: number

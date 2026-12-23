@@ -561,7 +561,7 @@ export function visorColor(primary: THREE.Color) {
   return new THREE.Color(warm ? '#0cb4ff' : '#ff9a1f')
 }
 
-export type RobotMaterials = Record<MaterialKey, THREE.Material> & { glow: THREE.MeshBasicMaterial; armor: THREE.MeshPhysicalMaterial }
+export type RobotMaterials = Record<MaterialKey, THREE.Material> & { glow: THREE.MeshBasicMaterial; armor: THREE.MeshPhysicalMaterial; ivory: THREE.MeshPhysicalMaterial }
 
 function createMaterials(id: string, name: string, color: string, maps: SurfaceMaps): RobotMaterials {
   const primary = new THREE.Color(color)

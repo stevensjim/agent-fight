@@ -1,3 +1,4 @@
+import type { Personality } from '../game'
 export type Agent = {
   id: string
   name: string
@@ -10,7 +11,8 @@ export type Agent = {
   wins: number
   losses: number
   specialty: string
-  personality: string
+  secondary?: string
+  personality: Personality
 }
 export const palette = [
   '#ff372a',
